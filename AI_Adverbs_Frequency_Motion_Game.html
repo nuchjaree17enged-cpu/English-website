@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Sentence Builder - Adverbs of Frequency</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:linear-gradient(135deg,#4facfe,#00f2fe);overflow:hidden}
+#top{padding:10px;color:#fff}
+#sentence{background:#fff;border-radius:12px;padding:15px;color:#333;font-size:28px;margin:10px}
+#play{position:relative;height:70vh}
+.word{position:absolute;background:#fff;padding:12px 18px;border-radius:12px;font-size:24px;cursor:pointer}
+#video{position:absolute;right:10px;top:10px;width:260px;border:4px solid #fff;border-radius:12px}
+</style>
+</head>
+<body>
+<div id="top">
+<h2>AI Sentence Builder: Adverbs of Frequency</h2>
+<div>Use HEAD or RIGHT HAND to select words in order.</div>
+<div id="score">Score: 0</div>
+</div>
+<div id="sentence"></div>
+<div id="play">
+<video id="video" autoplay playsinline></video>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script>
+const data=[
+{correct:["He","always","plays","football"]},
+{correct:["She","usually","walks","to","school"]},
+{correct:["They","never","eat","fast food"]}
+];
+let q=0, idx=0, score=0;
+
+function shuffle(a){return [...a].sort(()=>Math.random()-0.5)}
+function loadQ(){
+ document.getElementById("sentence").innerHTML="";
+ idx=0;
+ document.querySelectorAll(".word").forEach(x=>x.remove());
+ const words=shuffle(data[q].correct);
+ const area=document.getElementById("play");
+ words.forEach(w=>{
+   const d=document.createElement("div");
+   d.className="word";
+   d.innerText=w;
+   d.dataset.word=w;
+   d.style.left=(50+Math.random()*900)+"px";
+   d.style.top=(50+Math.random()*400)+"px";
+   area.appendChild(d);
+ });
+}
+function selectWord(wordEl){
+ if(!wordEl) return;
+ const target=data[q].correct[idx];
+ if(wordEl.dataset.word===target){
+   document.getElementById("sentence").innerHTML += target+" ";
+   wordEl.remove();
+   idx++;
+   score+=5;
+   scoreEl();
+   if(idx===data[q].correct.length){
+      score+=20; scoreEl();
+      q=(q+1)%data.length;
+      setTimeout(loadQ,1000);
+   }
+ }
+}
+function scoreEl(){document.getElementById("score").innerText="Score: "+score;}
+loadQ();
+
+// click fallback
+document.addEventListener("click",e=>{
+ if(e.target.classList.contains("word")) selectWord(e.target);
+});
+
+// MediaPipe setup (head + right hand)
+const video=document.getElementById("video");
+let lastHit=0;
+const pose=new Pose({locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose/${f}`});
+pose.setOptions({modelComplexity:0,minDetectionConfidence:0.5,minTrackingConfidence:0.5});
+
+pose.onResults((r)=>{
+ if(!r.poseLandmarks) return;
+ const pts=[r.poseLandmarks[0], r.poseLandmarks[16]]; // nose + right wrist
+ const vw=window.innerWidth, vh=window.innerHeight;
+
+ pts.forEach(p=>{
+   const x=p.x*vw, y=p.y*vh;
+   const el=document.elementFromPoint(x,y);
+   if(el && el.classList && el.classList.contains("word")){
+      const now=Date.now();
+      if(now-lastHit>1200){
+        lastHit=now;
+        selectWord(el);
+      }
+   }
+ });
+});
+
+navigator.mediaDevices.getUserMedia({video:true}).then(stream=>{
+ video.srcObject=stream;
+ const cam=new Camera(video,{
+   onFrame: async()=>{await pose.send({image:video});},
+   width:640,height:480
+ });
+ cam.start();
+});
+</script>
+</body>
+</html>
